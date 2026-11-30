@@ -103,6 +103,9 @@ curto com os arquivos que vai mudar.
    arquivos das tarefas 1 e 3 em anexo: "contanto que nao interfira nas tarefas
    acima, pode".
 
+4. A IA perguntou se corrigia também as datas fixas dos testes Python, que
+   paravam o CI. Resposta: "Sim, corrigir".
+
 ## O que foi feito
 
 - **Núcleo:** `class_indicators.dart`, função pura com participação, entregas,
@@ -122,3 +125,7 @@ arquivo, sem mudar o teste.
 - **CI:** `flutter analyze --no-fatal-infos` em `ci.yml`. O Flutter 3.50.1 marcou
   o `material.dart` como obsoleto e parava todo pull request; erros e alertas
   continuam parando. As tarefas 1 e 3 não mexem nesse arquivo.
+- **Testes Python:** três testes de `test_storage.py` e `test_panel_accounts.py`
+  dependiam de 20/10/2026 ainda não ter passado há mais de 14 dias. Dois
+  falhavam, e o do tamanho do link passava sem atividade nenhuma nele. Só os
+  testes mudaram.

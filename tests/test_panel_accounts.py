@@ -242,7 +242,8 @@ class TestDescribeImport:
 class TestHomeworkDialog:
     from datetime import date as _date
 
-    TODAY = _date(2026, 10, 20)
+    # O dia de verdade: o link da turma deixa fora a atividade vencida há tempo.
+    TODAY = _date.today()
 
     @pytest.fixture
     def classroom(self, store, teacher):
