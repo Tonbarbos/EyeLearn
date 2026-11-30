@@ -99,6 +99,10 @@ curto com os arquivos que vai mudar.
 | 9. Tempo: última gravação boa de cada aluno | ok |
 | 10. CSV com `;`, vírgula decimal e sem nomes | ok |
 
+3. A IA perguntou se podia ajustar o `flutter analyze` do CI. Resposta, com os
+   arquivos das tarefas 1 e 3 em anexo: "contanto que nao interfira nas tarefas
+   acima, pode".
+
 ## O que foi feito
 
 - **Núcleo:** `class_indicators.dart`, função pura com participação, entregas,
@@ -114,3 +118,7 @@ As telas do aluno e o formato da sessão (versão 1) não mudaram.
 Achado no caminho: o CI da `main` já falhava na conferência de formatação, em
 `dwell_calibration_test.dart`. O `dart format .` pedido no prompt corrigiu o
 arquivo, sem mudar o teste.
+
+- **CI:** `flutter analyze --no-fatal-infos` em `ci.yml`. O Flutter 3.50.1 marcou
+  o `material.dart` como obsoleto e parava todo pull request; erros e alertas
+  continuam parando. As tarefas 1 e 3 não mexem nesse arquivo.
