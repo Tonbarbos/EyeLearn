@@ -692,7 +692,9 @@ class TestClassPackage:
         store.add_student(teacher, classroom.id, "Ana Luiza Souza", "2016-03-09", pin="2580")
         store.create_activity(teacher, classroom.id, "text", TODAY + timedelta(3),
                               today=TODAY)
-        pack = store.class_package(teacher, classroom.id)
+        # No relógio do teste: com o de verdade, a atividade venceria e sairia.
+        now = datetime.combine(TODAY, datetime.min.time(), UTC)
+        pack = store.class_package(teacher, classroom.id, now=now)
         assert pack["format"] == ROSTER_FORMAT
         assert pack["format_version"] == ROSTER_FORMAT_VERSION
         [[code, name, salt, key]] = pack["students"]
@@ -748,9 +750,12 @@ class TestClassPackage:
         # WhatsApp e no endereço de qualquer navegador.
         for index in range(35):
             store.add_student(teacher, classroom.id, f"Aluno Número{index:02d} Silva")
+        # A partir de hoje: o link só leva as abertas e as encerradas há pouco.
+        today = date.today()
         for offset in range(6):
-            store.create_activity(teacher, classroom.id, "text", TODAY + timedelta(offset),
-                                  today=TODAY)
+            store.create_activity(teacher, classroom.id, "text", today + timedelta(offset),
+                                  today=today)
+        assert len(store.class_package(teacher, classroom.id)["activities"]) == 6
         assert len(store.share_link(teacher, classroom.id).url) < 8000
 
 

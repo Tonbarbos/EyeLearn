@@ -12,6 +12,7 @@ import '../delivery/inbox.dart';
 import 'comparison_chart.dart';
 import 'etdd70_comparison.dart';
 import 'heatmap_view.dart';
+import 'indicators_view.dart';
 import 'panel_widgets.dart';
 import 'replay_gif.dart';
 import 'session_report.dart';
@@ -69,7 +70,7 @@ class _ClassScreenState extends State<ClassScreen> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 3,
+        length: 4,
         child: ListenableBuilder(
           listenable: controller,
           builder: (context, _) => Scaffold(
@@ -91,6 +92,7 @@ class _ClassScreenState extends State<ClassScreen> {
                   Tab(text: 'Turma'),
                   Tab(text: 'Leitura da turma'),
                   Tab(text: 'Sessões'),
+                  Tab(text: 'Indicadores'),
                 ],
               ),
             ),
@@ -99,6 +101,7 @@ class _ClassScreenState extends State<ClassScreen> {
                 SetupTab(controller: controller, target: target),
                 ComparisonTab(controller: controller, target: target),
                 SessionsTab(controller: controller, target: target),
+                IndicatorsTab(controller: controller, target: target),
               ],
             ),
           ),
