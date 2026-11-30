@@ -498,4 +498,121 @@ void main() {
         find.textContaining('do tempo de olhar sobre o texto'), findsOneWidget);
     expect(find.textContaining('Não é diagnóstico'), findsWidgets);
   });
+
+  group('indicadores da turma', () {
+    /// A turma de exemplo com uma atividade de prazo 24/10: Alice entrega no
+    /// prazo, Bruno depois, e Carla lê sem atividade e com captura ruim.
+    Future<MemoryVaultStorage> classWithSessions() async {
+      final storage = await _storedVault();
+      final envelope = VaultEnvelope.parse(storage.envelope!);
+      final key = deriveVaultKey(_password,
+          iterations: envelope.iterations, salt: envelope.salt);
+      final vault = unlockVault(envelope, key);
+      final turma = vault.classes.single;
+      turma.activities.add(VaultActivity(
+        code: 'ATIV2222',
+        task: 'text',
+        opensOn: '2026-10-20',
+        // No fuso da máquina, como o painel cria: a CI roda em UTC.
+        dueAt: isoWithOffset(DateTime(2026, 10, 24, 23, 59, 59)),
+      ));
+      Map<String, dynamic> session(String code, Map<String, dynamic> changes) =>
+          {
+            ...(_comparison['sessions'] as List).first as Map<String, dynamic>,
+            'participant_code': code,
+            'task': 'text',
+            'started_at': '2026-10-21T15:00:00.000Z',
+            'duration_seconds': 60.0,
+            'sampling_rate_hz': 30.0,
+            'valid_sample_ratio': 0.95,
+            ...changes,
+          };
+      turma.sessionPayloads.addAll([
+        session('AAA222',
+            {'activity_code': 'ATIV2222', 'calibration_error_deg': 4.2}),
+        session('BBB333', {
+          'activity_code': 'ATIV2222',
+          'started_at': '2026-10-28T15:00:00.000Z',
+          'duration_seconds': 80.0,
+          'calibration_error_deg': 1.5,
+        }),
+        session(
+            'CCC444', {'valid_sample_ratio': 0.2, 'sampling_rate_hz': 15.0}),
+      ]);
+      storage.envelope =
+          lockVault(vault, key, iterations: _iterations).toJsonString();
+      return storage;
+    }
+
+    Future<void> openTab(WidgetTester tester) async {
+      await tester.enterText(find.byType(TextField), _password);
+      await _tap(tester, find.text('Entrar'));
+      await _tap(tester, find.text('5º A'));
+      await _tap(tester, find.text('Indicadores'));
+    }
+
+    void expectNumbers() {
+      expect(find.text('3 de 6 alunos já leram'), findsOneWidget);
+      expect(find.text('Texto (uma história) · até 24/10'), findsOneWidget);
+      expect(find.text('2 de 6 alunos entregaram'), findsOneWidget);
+      expect(find.text('1 dentro do prazo.'), findsOneWidget);
+      expect(find.text('2 de 3 leituras com captura boa'), findsOneWidget);
+      expect(
+          find.text('Calibração aproximada em 1 de 2 leituras medidas (50%).'),
+          findsOneWidget);
+      expect(find.text('Média de 25,0 quadros por segundo.'), findsOneWidget);
+      expect(find.text('1 min 10 s em média'), findsOneWidget);
+      expect(find.text('Média de 2 alunos.'), findsOneWidget);
+    }
+
+    testWidgets('a aba mostra os números e exporta o CSV sem nomes',
+        (tester) async {
+      final platform = _FakePlatform();
+      final storage = await classWithSessions();
+      await _pump(
+          tester, TeacherGate(environment: _teacher(platform, storage)));
+      await openTab(tester);
+      expectNumbers();
+
+      await _tap(tester, find.byKey(const Key('export-indicators')));
+      expect(platform.savedBytes.keys.single,
+          'eyelearn-indicadores-2026-10-21.csv');
+      final bytes = platform.savedBytes.values.single;
+      expect(bytes.sublist(0, 3), [0xEF, 0xBB, 0xBF]);
+      final csv = utf8.decode(bytes.sublist(3));
+      expect(csv, contains('turma;;;alunos_participantes;3;6;50,0'));
+      expect(csv, contains('atividade;ATIV2222;text;alunos_no_prazo;1;2;50,0'));
+      expect(csv, contains('aluno;AAA222;;sessoes;1'));
+      for (final name in ['Alice', 'Prado', 'Bruno', 'Lima', '5º A']) {
+        expect(csv, isNot(contains(name)));
+      }
+    });
+
+    testWidgets('cabe na largura de um celular', (tester) async {
+      final platform = _FakePlatform();
+      final storage = await classWithSessions();
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+          home: TeacherGate(environment: _teacher(platform, storage))));
+      await _settle(tester);
+      await openTab(tester);
+      // Estouro de largura faria o teste falhar sozinho.
+      expectNumbers();
+      await _tap(tester, find.byKey(const Key('export-indicators')));
+      expect(platform.savedBytes, hasLength(1));
+    });
+
+    testWidgets('turma sem sessões explica, em vez de mostrar zeros soltos',
+        (tester) async {
+      final platform = _FakePlatform();
+      final storage = await _storedVault();
+      await _pump(
+          tester, TeacherGate(environment: _teacher(platform, storage)));
+      await openTab(tester);
+      expect(find.text('0 de 6 alunos já leram'), findsOneWidget);
+      expect(find.text('Nenhuma atividade criada ainda.'), findsOneWidget);
+      expect(find.text('Nenhuma leitura recebida ainda.'), findsOneWidget);
+    });
+  });
 }
