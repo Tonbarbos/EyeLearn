@@ -301,8 +301,7 @@ void main() {
         // Na primeira vez no alvo 3 (baixo, à direita), olhou mais para o
         // meio e mais para cima do que devia.
         final wrong = c.index == 3 && shown == 0;
-        final e = c.add(
-            wrong ? eye.look(t.x * 0.12, 0.6) : eye.look(t.x, t.y));
+        final e = c.add(wrong ? eye.look(t.x * 0.12, 0.6) : eye.look(t.x, t.y));
         if (wrong && e == DwellEvent.targetConfirmed) shown++;
         events.add(e);
       }
