@@ -82,6 +82,13 @@ class Session {
   /// aproximada: o percurso tem menos precisão.
   final double? calibrationErrorDegrees;
 
+  /// Erro médio do olhar na conferência depois da calibração, em graus;
+  /// `null` em sessão antiga ou quando a conferência não mediu.
+  ///
+  /// Ao contrário de [calibrationErrorDegrees], é medido em pontos que o mapa
+  /// não viu: é a precisão real do olhar estimado. Ver `CalibrationChecker`.
+  final double? validationErrorDegrees;
+
   /// Até onde a calibração conta como boa.
   static const double goodCalibrationDegrees = 3.0;
 
@@ -103,6 +110,7 @@ class Session {
     this.outOfPositionRatio,
     this.gazePath,
     this.calibrationErrorDegrees,
+    this.validationErrorDegrees,
   });
 
   /// Monta a sessão a partir da análise e do artefato usado.
@@ -120,6 +128,7 @@ class Session {
     double? outOfPositionRatio,
     GazePath? gazePath,
     double? calibrationErrorDegrees,
+    double? validationErrorDegrees,
   }) =>
       Session(
         participantCode: participantCode,
@@ -140,6 +149,7 @@ class Session {
         outOfPositionRatio: outOfPositionRatio,
         gazePath: gazePath,
         calibrationErrorDegrees: calibrationErrorDegrees,
+        validationErrorDegrees: validationErrorDegrees,
       );
 
   /// Se a gravação tem qualidade suficiente para ser interpretada.
@@ -174,6 +184,8 @@ class Session {
         if (gazePath != null) 'gaze_path': gazePath!.toJson(),
         if (calibrationErrorDegrees != null)
           'calibration_error_deg': calibrationErrorDegrees,
+        if (validationErrorDegrees != null)
+          'validation_error_deg': validationErrorDegrees,
       };
 
   String toJsonString() => const JsonEncoder.withIndent('  ').convert(toJson());
@@ -211,6 +223,8 @@ class Session {
           : GazePath.fromJson(json['gaze_path'] as Map<String, dynamic>),
       calibrationErrorDegrees:
           (json['calibration_error_deg'] as num?)?.toDouble(),
+      validationErrorDegrees:
+          (json['validation_error_deg'] as num?)?.toDouble(),
     );
   }
 

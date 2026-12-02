@@ -90,6 +90,25 @@ alvo passa de 6 s sem confirmar, o raio dobra e a exigência de estabilidade
 afrouxa um pouco, para ninguém ficar preso. A regra está em
 `eyelearn_core/lib/src/dwell_calibration.dart`, testada sem tela.
 
+## Conferência da calibração
+
+O erro que a calibração guarda (`residualDegrees`) é medido nos próprios
+alvos usados para ajustar o mapa: é otimista por construção. Por isso, logo
+depois da calibração vêm **três bolinhas de conferência**, em lugares
+diferentes dos cinco alvos e dentro da faixa do texto. Em cada uma, a pessoa
+olha por cerca de 1 segundo; a mediana do olhar estimado é comparada com a
+bolinha, em graus. A média dos três pontos é a **precisão medida**.
+
+- Até 6° (justificativa em `eyelearn_core/lib/src/calibration_check.dart`):
+  a criança vê "Pronto!" e segue para a leitura.
+- Acima disso: "Vamos ajustar de novo", com o botão **Calibrar de novo**, que
+  volta para a tela de posição. Na segunda reprovação seguida, a calibração
+  é aceita assim mesmo, para ninguém ficar preso repetindo.
+
+A criança não vê número nenhum. O erro vai na sessão (campo opcional
+`validation_error_deg`, ainda no formato 1) e aparece para o professor na
+linha da sessão ("precisão medida: 3,2°") e no relatório em PDF.
+
 ## Testar o olhar
 
 Para conferir (e mostrar) que o rastreamento funciona, a tela de entrada tem
@@ -97,8 +116,8 @@ Para conferir (e mostrar) que o rastreamento funciona, a tela de entrada tem
 https://tonbarbos.github.io/EyeLearn/#olhar. A tela calibra como a atividade e
 depois mostra uma bolinha onde o aparelho acha que a pessoa está olhando, com
 nove números de referência e uma linha de diagnóstico: quadros por segundo,
-porcentagem de quadros com olhar válido, erro da calibração e a posição em
-graus (`lib/src/ui/gaze_test_screen.dart`). **Não grava nada e não gera
+porcentagem de quadros com olhar válido, erro da calibração, precisão
+medida na conferência e a posição em graus (`lib/src/ui/gaze_test_screen.dart`). **Não grava nada e não gera
 sessão.**
 
 A bolinha **não aparece na atividade de verdade**, de propósito: quem vê o

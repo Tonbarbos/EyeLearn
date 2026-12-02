@@ -1101,6 +1101,10 @@ class _SessionRow extends StatelessWidget {
                     if (activityDeleted) 'atividade apagada',
                     if (!ok) 'qualidade baixa',
                     if (s.approximateCalibration) 'calibração aproximada',
+                    // Erro do olhar em pontos que a calibração não viu.
+                    if (s.validationErrorDegrees case final e?)
+                      'precisão medida: '
+                          '${e.toStringAsFixed(1).replaceAll('.', ',')}°',
                     // Fora da posição da calibração, o olhar perde precisão.
                     if ((s.outOfPositionRatio ?? 0) >= 0.1)
                       'fora da posição em '

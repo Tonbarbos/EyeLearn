@@ -64,6 +64,10 @@ class _GazeTestScreenState extends State<GazeTestScreen> {
   late final GazeSource _source = widget.gaze();
   GazeCalibration? _calibration;
   bool _positioned = false;
+
+  /// Erro medido na conferência da calibração, e quantas reprovaram.
+  double? _validationError;
+  int _failedChecks = 0;
   String? _notice;
 
   /// Cada calibração nova recria a tela de calibração do zero.
@@ -94,6 +98,11 @@ class _GazeTestScreenState extends State<GazeTestScreen> {
             ? null
             : (target) => widget.onTargetShown!(_source, target),
         onCalibrated: (c) => setState(() => _calibration = c),
+        failedChecks: _failedChecks,
+        onChecked: (result) {
+          _validationError = result.meanErrorDegrees;
+          if (!result.passed) _failedChecks++;
+        },
         onFailed: (message) => setState(() {
           _notice = '$message Antes, vamos arrumar a posição.';
           _positioned = false;
@@ -105,9 +114,12 @@ class _GazeTestScreenState extends State<GazeTestScreen> {
     return GazeViewer(
       source: _source,
       calibration: calibration,
+      validationErrorDegrees: _validationError,
       onViewing: widget.onViewing,
       onRecalibrate: () => setState(() {
         _calibration = null;
+        _validationError = null;
+        _failedChecks = 0;
         _positioned = false;
         _notice = null;
         _round++;
@@ -121,6 +133,9 @@ class _GazeTestScreenState extends State<GazeTestScreen> {
 class GazeViewer extends StatefulWidget {
   final GazeSource source;
   final GazeCalibration calibration;
+
+  /// Erro do olhar medido na conferência, em graus; `null` sem medida.
+  final double? validationErrorDegrees;
   final VoidCallback onRecalibrate;
   final VoidCallback onExit;
   final VoidCallback Function(GazeSource)? onViewing;
@@ -129,6 +144,7 @@ class GazeViewer extends StatefulWidget {
     super.key,
     required this.source,
     required this.calibration,
+    this.validationErrorDegrees,
     this.onViewing,
     required this.onRecalibrate,
     required this.onExit,
@@ -230,6 +246,10 @@ class _GazeViewerState extends State<GazeViewer> {
       '${_rate.toStringAsFixed(0)} quadros/s · olhar válido '
           '${_frames == 0 ? 0 : (100 * _valid / _frames).round()}% · '
           'calibração ±${widget.calibration.residualDegrees.toStringAsFixed(1)}°',
+      // O de cima é o erro nos próprios alvos (otimista); este, em pontos
+      // que o mapa não viu.
+      'precisão medida '
+          '${widget.validationErrorDegrees == null ? 'sem medida' : '±${widget.validationErrorDegrees!.toStringAsFixed(1)}°'}',
       if (degrees != null)
         'olhar em x ${degrees.x.toStringAsFixed(1)}° · '
             'y ${degrees.y.toStringAsFixed(1)}°',

@@ -45,6 +45,7 @@ ExportedSession exportSession({
   double? outOfPositionRatio,
   GazePath? gazePath,
   double? calibrationErrorDegrees,
+  double? validationErrorDegrees,
 }) {
   final session = Session.fromAnalysis(
     participantCode: participantCode,
@@ -60,6 +61,7 @@ ExportedSession exportSession({
     outOfPositionRatio: outOfPositionRatio,
     gazePath: gazePath ?? GazePath.fromTrace(trace),
     calibrationErrorDegrees: calibrationErrorDegrees,
+    validationErrorDegrees: validationErrorDegrees,
   );
   return ExportedSession(
     session: session,
