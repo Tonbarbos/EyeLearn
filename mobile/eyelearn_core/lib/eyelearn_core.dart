@@ -18,6 +18,7 @@
 library;
 
 export 'src/calibration.dart';
+export 'src/calibration_check.dart';
 export 'src/class_comparison.dart';
 export 'src/class_indicators.dart';
 export 'src/delivery.dart';

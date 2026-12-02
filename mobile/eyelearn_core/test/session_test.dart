@@ -72,6 +72,35 @@ void main() {
       expect(json['started_at'] as String, endsWith('Z'));
     });
 
+    test('leva o erro medido na conferência, com format_version 1', () {
+      final original = Session.fromAnalysis(
+        participantCode: 'A17',
+        task: 'leitura_de_texto',
+        startedAt: DateTime.utc(2026, 10, 12, 14, 30),
+        durationSeconds: 42.5,
+        samplingRateHz: 28,
+        validSampleRatio: 0.95,
+        features: {for (final name in featureNames) name: 1.0},
+        artifact: artifact,
+        calibrationErrorDegrees: 2.1,
+        validationErrorDegrees: 3.2,
+      );
+      final json = original.toJson();
+      expect(json['format_version'], 1);
+      expect(json['validation_error_deg'], 3.2);
+      final restored = Session.fromJsonString(original.toJsonString());
+      expect(restored.validationErrorDegrees, 3.2);
+      expect(restored.calibrationErrorDegrees, 2.1);
+    });
+
+    test('sessão sem conferência não grava o campo, e a antiga abre', () {
+      final json = buildSession().toJson();
+      expect(json.containsKey('validation_error_deg'), isFalse);
+      // Sessão de antes da conferência: o campo simplesmente não existe.
+      final restored = Session.fromJson(jsonDecode(jsonEncode(json)));
+      expect(restored.validationErrorDegrees, isNull);
+    });
+
     test('registra a procedência do modelo', () {
       final json = buildSession().toJson();
       final model = json['model'] as Map<String, dynamic>;

@@ -248,6 +248,21 @@ pw.Widget _summaryTable(_ReportFonts fonts, List<_SessionSection> sections) =>
     );
 
 /// Uma sessão no relatório, com tudo calculado antes de montar a página.
+/// Linha "Precisão medida" do relatório; `null` em sessão sem conferência.
+///
+/// É o erro do olhar medido em pontos que a calibração não viu (a precisão
+/// real), ao contrário da linha "Calibração", que é o erro nos próprios
+/// alvos.
+String? measuredPrecisionFact(Session s) {
+  final e = s.validationErrorDegrees;
+  if (e == null) return null;
+  final above = e > maxCheckErrorDegrees
+      ? ' (acima do limite de ${maxCheckErrorDegrees.round()}°)'
+      : '';
+  return 'erro de ${e.toStringAsFixed(1).replaceAll('.', ',')}° '
+      'na conferência$above';
+}
+
 class _SessionSection {
   final Session session;
   final String studentName;
@@ -342,6 +357,7 @@ class _SessionSection {
           '${s.approximateCalibration ? 'aproximada' : 'boa'} '
               '(erro de ${e.toStringAsFixed(1).replaceAll('.', ',')}°)'
         ),
+      if (measuredPrecisionFact(s) case final text?) ('Precisão medida', text),
       if (map?.onTextFraction case final f?)
         ('Olhar sobre o texto', '${(100 * f).round()}% do tempo'),
       if (path != null && map != null && !path.isEmpty)

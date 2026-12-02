@@ -39,6 +39,21 @@ List<Session> _sessions() {
 }
 
 void main() {
+  test('a linha "Precisão medida" do relatório', () {
+    final raw = (_example['sessions'] as List).first as Map<String, dynamic>;
+    expect(measuredPrecisionFact(Session.fromJson(raw)), isNull);
+    expect(
+      measuredPrecisionFact(
+          Session.fromJson({...raw, 'validation_error_deg': 3.24})),
+      'erro de 3,2° na conferência',
+    );
+    expect(
+      measuredPrecisionFact(
+          Session.fromJson({...raw, 'validation_error_deg': 7.5})),
+      'erro de 7,5° na conferência (acima do limite de 6°)',
+    );
+  });
+
   testWidgets('relatório de uma sessão e da turma, em PDF', (tester) async {
     final sessions = _sessions();
     final reference = (await tester.runAsync(loadEtdd70Reference))!;

@@ -20,6 +20,14 @@
 /// voltam; se ainda assim o erro fica entre 3 e
 /// [_CalibrationScreenState.acceptedResidualDegrees] graus, a calibração é
 /// aceita como aproximada, e a sessão leva o erro para o professor ver.
+///
+/// **Conferência.** O erro nos próprios alvos é otimista: o mapa foi ajustado
+/// justamente para eles. Depois do ajuste vêm três bolinhas de conferência
+/// ([calibrationCheckPoints]), em lugares que o mapa não viu, e o que se mede
+/// nelas é a precisão real do olhar (`CalibrationChecker`, no núcleo). Se o
+/// erro médio passar de `maxCheckErrorDegrees`, a criança vê "Vamos ajustar
+/// de novo" e o botão "Calibrar de novo"; senão, "Pronto!", e segue. Nenhum
+/// número aparece para ela: o erro vai na sessão, para o professor.
 library;
 
 import 'dart:async';
@@ -56,6 +64,18 @@ const List<CalibrationTarget> calibrationTargets = [
   CalibrationTarget(0.88, 0.3),
   CalibrationTarget(0.88, 0.7),
   CalibrationTarget(0.12, 0.7),
+];
+
+/// As três bolinhas de conferência, depois da calibração.
+///
+/// Ficam dentro da faixa do texto, como os alvos, mas em lugares diferentes
+/// deles (nem no centro, nem nos cantos): entre o centro e os cantos de
+/// cima, e abaixo do centro. Conferir nos próprios alvos repetiria o erro
+/// otimista que a calibração já guarda.
+const List<CalibrationTarget> calibrationCheckPoints = [
+  CalibrationTarget(0.32, 0.4),
+  CalibrationTarget(0.68, 0.4),
+  CalibrationTarget(0.5, 0.62),
 ];
 
 class CalibrationScreen extends StatefulWidget {
@@ -98,6 +118,19 @@ class CalibrationScreen extends StatefulWidget {
   /// sem apontar um lugar na tela que a criança passaria a perseguir.
   final bool showEyeMeter;
 
+  /// Chamada quando a conferência acaba, passando ou não, com o resultado
+  /// (o erro médio vai para a sessão).
+  final void Function(CalibrationCheckResult)? onChecked;
+
+  /// Quantas conferências já reprovaram nesta atividade, antes desta tela.
+  /// Depois de [maxFailedChecks] reprovações seguidas, a calibração é
+  /// aceita assim mesmo (a sessão leva o erro): repetir sem fim faz a
+  /// criança desistir.
+  final int failedChecks;
+
+  /// Reprovações na conferência a partir das quais a calibração é aceita.
+  static const int maxFailedChecks = 2;
+
   const CalibrationScreen({
     super.key,
     required this.channel,
@@ -107,6 +140,8 @@ class CalibrationScreen extends StatefulWidget {
     this.showGazeCursor = false,
     this.showEyeMeter = true,
     this.onFailed,
+    this.onChecked,
+    this.failedChecks = 0,
   });
 
   @override
@@ -139,6 +174,17 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   PositionIssue? _positionIssue;
   bool _failed = false;
 
+  /// A conferência, depois do ajuste; `null` enquanto calibra.
+  CalibrationChecker? _checker;
+  GazeCalibration? _fitted;
+  PostureReference? _reference;
+
+  /// Fim da conferência: `true` passou (ou foi aceita), `false` pede para
+  /// calibrar de novo; `null` enquanto não acabou.
+  bool? _ready;
+  Timer? _readyTimer;
+  late int _failedChecks = widget.failedChecks;
+
   static double _degreesX(double f) =>
       (f - 0.5) * 2 * CalibrationScreen.degreesPerHalfWidth;
   static double _degreesY(double f) =>
@@ -152,6 +198,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
   @override
   void dispose() {
+    _readyTimer?.cancel();
     _subscription?.cancel();
     super.dispose();
   }
@@ -175,6 +222,8 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   }
 
   void _onFrame(FaceFrame frame) {
+    // Acabou a conferência: a tela espera o "Pronto!" ou o botão.
+    if (_ready != null) return;
     // Com o rosto fora da posição, a medida não vale: a calibração espera.
     // Alguns quadros seguidos, para um tremor no limite não travar tudo.
     final blocking = [
@@ -186,19 +235,12 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
       setState(() => _positionIssue = blocking.first);
       return;
     }
-    final event = _calibrator.add(frame);
-    final cursor = _calibrator.cursor;
-    if (cursor == null) {
-      _cursor = null;
-    } else {
-      final at = Offset(
-        cursor.x / (2 * CalibrationScreen.degreesPerHalfWidth) + 0.5,
-        cursor.y / (2 * CalibrationScreen.degreesPerHalfHeight) + 0.5,
-      );
-      _cursor = _cursor == null ? at : Offset.lerp(_cursor, at, 0.35);
-      _cursorTrail.add(_cursor!);
-      if (_cursorTrail.length > 14) _cursorTrail.removeAt(0);
+    if (_checker != null) {
+      _onCheckFrame(frame);
+      return;
     }
+    final event = _calibrator.add(frame);
+    _moveCursor(_calibrator.cursor);
     final shift = _calibrator.eyeShift;
     if (shift != null) {
       _shiftTrail.add(Offset(shift.x, shift.y));
@@ -232,6 +274,62 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
     }
   }
 
+  /// Leva o cursor (só no teste do olhar) para onde o mapa acha que se olha.
+  void _moveCursor(({double x, double y})? cursor) {
+    if (cursor == null) {
+      _cursor = null;
+      return;
+    }
+    final at = Offset(
+      cursor.x / (2 * CalibrationScreen.degreesPerHalfWidth) + 0.5,
+      cursor.y / (2 * CalibrationScreen.degreesPerHalfHeight) + 0.5,
+    );
+    _cursor = _cursor == null ? at : Offset.lerp(_cursor, at, 0.35);
+    _cursorTrail.add(_cursor!);
+    if (_cursorTrail.length > 14) _cursorTrail.removeAt(0);
+  }
+
+  void _onCheckFrame(FaceFrame frame) {
+    final checker = _checker!;
+    final event = checker.add(frame);
+    final offset = irisOffset(frame);
+    _moveCursor(offset == null || offset.openness < _fitted!.blinkOpenness
+        ? null
+        : _fitted!.apply(offset.x, offset.y));
+    setState(() => _positionIssue = null);
+    switch (event) {
+      case CheckEvent.pointDone:
+        widget.onTargetShown?.call(calibrationCheckPoints[checker.index]);
+      case CheckEvent.finished:
+        _checked(checker.result!);
+      case CheckEvent.none:
+        break;
+    }
+  }
+
+  void _checked(CalibrationCheckResult result) {
+    widget.onChecked?.call(result);
+    if (!result.passed) _failedChecks++;
+    final accepted =
+        result.passed || _failedChecks >= CalibrationScreen.maxFailedChecks;
+    setState(() {
+      _ready = accepted;
+      _cursor = null;
+      _cursorTrail.clear();
+    });
+    if (accepted) {
+      // Um instante de "Pronto!" antes da leitura.
+      _readyTimer = Timer(const Duration(milliseconds: 900), _deliver);
+    }
+  }
+
+  void _deliver() {
+    _subscription?.cancel();
+    _subscription = null;
+    widget.onPostureReference?.call(_reference);
+    widget.onCalibrated(_fitted!);
+  }
+
   void _restart(String message) {
     final failed = widget.onFailed;
     if (failed != null) {
@@ -245,6 +343,9 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
       _cursor = null;
       _cursorTrail.clear();
       _shiftTrail.clear();
+      _checker = null;
+      _fitted = null;
+      _ready = null;
     });
     _postures.clear();
     _calibrator.reset();
@@ -261,16 +362,42 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
     try {
       final calibration =
           _calibrator.fit(maxResidualDegrees: acceptedResidualDegrees);
-      _subscription?.cancel();
-      _subscription = null;
-      widget.onPostureReference?.call(PostureReference.fromPostures(_postures));
-      widget.onCalibrated(calibration);
+      _fitted = calibration;
+      _reference = PostureReference.fromPostures(_postures);
+      setState(() {
+        _message = null;
+        _cursor = null;
+        _cursorTrail.clear();
+        _checker = CalibrationChecker(
+          calibration: calibration,
+          points: [
+            for (final p in calibrationCheckPoints)
+              (x: _degreesX(p.fractionX), y: _degreesY(p.fractionY)),
+          ],
+        );
+      });
+      widget.onTargetShown?.call(calibrationCheckPoints[0]);
     } on CalibrationError {
       _restart('Não deu certo. Vamos tentar outra vez!');
     }
   }
 
-  String get _hint => switch (_calibrator.status) {
+  String get _hint {
+    final checker = _checker;
+    if (_ready == true) return 'Pronto!';
+    if (_ready == false) return 'Vamos ajustar de novo';
+    if (checker != null) {
+      return switch (checker.status) {
+        CheckStatus.collecting => 'Isso! Continue olhando…',
+        CheckStatus.settling => 'Olhe para a bolinha amarela',
+        CheckStatus.noFace => 'Não estou vendo seu rosto',
+        CheckStatus.eyesClosed => 'Olhos bem abertos!',
+      };
+    }
+    return _calibrationHint;
+  }
+
+  String get _calibrationHint => switch (_calibrator.status) {
         DwellStatus.filling => 'Isso! Continue olhando…',
         DwellStatus.settling => 'Olhe para a bolinha amarela',
         DwellStatus.searching => _calibrator.searchingSeconds < 3
@@ -283,8 +410,12 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   @override
   Widget build(BuildContext context) {
     final done = _calibrator.done;
-    final target = calibrationTargets[
-        done ? calibrationTargets.length - 1 : _calibrator.index];
+    final checker = _checker;
+    final target = checker != null
+        ? calibrationCheckPoints[checker.index]
+        : calibrationTargets[
+            done ? calibrationTargets.length - 1 : _calibrator.index];
+    final finished = _ready != null;
 
     return Scaffold(
       // Fundo escuro em gradiente: o alvo precisa de contraste máximo.
@@ -325,13 +456,19 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _failed
+                          _failed || _ready == true
                               ? ''
-                              : widget.showGazeCursor && _cursor != null
-                                  ? 'A bolinha branca é onde o celular acha '
-                                      'que você olha.'
-                                  : 'Siga a bolinha com os olhos até ela '
-                                      'mudar de lugar. Deixe a cabeça parada.',
+                              : _ready == false
+                                  ? 'Arrume o celular e a cabeça, e vamos '
+                                      'olhar as bolinhas outra vez.'
+                                  : checker != null && !widget.showGazeCursor
+                                      ? 'Agora mais três bolinhas. Olhe para '
+                                          'cada uma até ela mudar de lugar.'
+                                      : widget.showGazeCursor && _cursor != null
+                                          ? 'A bolinha branca é onde o celular acha '
+                                              'que você olha.'
+                                          : 'Siga a bolinha com os olhos até ela '
+                                              'mudar de lugar. Deixe a cabeça parada.',
                           textAlign: TextAlign.center,
                           style: AppType.body.copyWith(
                             color: Colors.white54,
@@ -342,15 +479,21 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                   ),
                 ),
-                if (!_failed)
+                if (!_failed && !finished)
                   Positioned(
                     left: target.fractionX * constraints.maxWidth - 40,
                     top: target.fractionY * constraints.maxHeight - 40,
                     child: _TargetDot(
-                      looking: _calibrator.status == DwellStatus.filling,
+                      looking: checker != null
+                          ? checker.status == CheckStatus.collecting
+                          : _calibrator.status == DwellStatus.filling,
                     ),
                   ),
-                if ((widget.showEyeMeter || widget.showGazeCursor) && !_failed)
+                // Na conferência o medidor sai: a calibração já viu o olho
+                // se mexer, e ele não acompanha os pontos novos.
+                if ((widget.showEyeMeter || widget.showGazeCursor) &&
+                    !_failed &&
+                    checker == null)
                   Align(
                     // Embaixo, abaixo da linha de alvos de baixo (70%).
                     alignment: const Alignment(0, 0.67),
@@ -362,6 +505,22 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       knowsHorizontal: _calibrator.knowsHorizontal,
                       skipped: _calibrator.skipped,
                       detailed: widget.showGazeCursor,
+                    ),
+                  ),
+                if (_ready == true)
+                  const Center(
+                    child: Icon(Icons.check_circle_rounded,
+                        key: Key('calibration-ready'),
+                        size: 96,
+                        color: Palette.amber),
+                  ),
+                if (_ready == false)
+                  Center(
+                    child: FilledButton.icon(
+                      key: const Key('calibration-recalibrate'),
+                      onPressed: () => _restart('Vamos ajustar de novo!'),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Calibrar de novo'),
                     ),
                   ),
                 if (widget.showGazeCursor && _cursor != null && !_failed) ...[
@@ -386,9 +545,13 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 28),
-                    child: StepDots(
-                        count: calibrationTargets.length,
-                        current: _calibrator.step),
+                    child: checker == null
+                        ? StepDots(
+                            count: calibrationTargets.length,
+                            current: _calibrator.step)
+                        : StepDots(
+                            count: calibrationCheckPoints.length,
+                            current: checker.index),
                   ),
                 ),
               ],

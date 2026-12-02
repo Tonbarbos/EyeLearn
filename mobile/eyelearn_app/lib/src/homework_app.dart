@@ -933,6 +933,11 @@ class _ActivityRunScreenState extends State<ActivityRunScreen> {
   String? _notice;
   int _attempt = 0;
   ExportedSession? _exported;
+
+  /// Erro do olhar medido na conferência da calibração, em graus, e quantas
+  /// conferências reprovaram (depois de duas, a calibração é aceita).
+  double? _validationError;
+  int _failedChecks = 0;
   DeliveryState? _delivery;
   late DateTime _startedAt;
 
@@ -968,6 +973,7 @@ class _ActivityRunScreenState extends State<ActivityRunScreen> {
       outOfPositionRatio: result.outOfPosition,
       gazePath: result.path,
       calibrationErrorDegrees: _calibration?.residualDegrees,
+      validationErrorDegrees: _validationError,
     );
     // Conta como feita só se a captura serviu: uma gravação ruim fica
     // pendente, e a tela final sugere repetir.
@@ -1025,6 +1031,11 @@ class _ActivityRunScreenState extends State<ActivityRunScreen> {
               _stage = _RunStage.positioning;
             }),
             onPostureReference: (reference) => _posture = reference,
+            failedChecks: _failedChecks,
+            onChecked: (result) {
+              _validationError = result.meanErrorDegrees;
+              if (!result.passed) _failedChecks++;
+            },
             onTargetShown: env.onTargetShown == null
                 ? null
                 : (target) => env.onTargetShown!(_gaze, target),

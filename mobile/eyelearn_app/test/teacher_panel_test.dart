@@ -440,11 +440,15 @@ void main() {
       y: trace.y,
       state: [for (final _ in trace.t) GazeSampleState.gaze],
     ).toJson();
+    // Com o erro medido na conferência da calibração.
+    session['validation_error_deg'] = 3.24;
     platform.nextFiles = [(name: 'uma.json', text: jsonEncode(session))];
     await _tap(tester, find.text('Sessões'));
     await _tap(tester, find.text('Importar arquivos'));
     await _tap(tester, find.text('OK'));
     expect(find.text('Mapa do olhar'), findsOneWidget);
+    // Na linha da sessão, a precisão medida, para o professor.
+    expect(find.textContaining('precisão medida: 3,2°'), findsOneWidget);
 
     // O time-lapse do olhar, e o GIF dele.
     await _tap(tester, find.text('Mapa do olhar'));

@@ -52,6 +52,10 @@ void main() {
     await _advance(tester, const Duration(milliseconds: 500));
     final hud = _hud(tester);
     expect(hud, contains('quadros/s'));
+    // O erro medido na conferência, em pontos que a calibração não viu.
+    final measured = RegExp(r'precisão medida ±([\d.]+)°').firstMatch(hud);
+    expect(measured, isNotNull, reason: hud);
+    expect(double.parse(measured!.group(1)!), lessThan(2.0));
     final x = double.parse(RegExp(r'x (-?[\d.]+)°').firstMatch(hud)!.group(1)!);
     final y = double.parse(RegExp(r'y (-?[\d.]+)°').firstMatch(hud)!.group(1)!);
     expect(x, closeTo(9.8, 1.0));

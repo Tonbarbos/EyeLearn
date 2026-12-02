@@ -156,8 +156,9 @@ void main() {
         activity: roster.activities.single,
       ),
     ));
-    // Calibração (nove alvos) e a contagem da leitura.
-    for (var i = 0; i < 260; i++) {
+    // Posição, calibração (cinco alvos), conferência (três bolinhas) e a
+    // contagem da leitura.
+    for (var i = 0; i < 320; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('Terminei de ler'), findsOneWidget);
@@ -189,5 +190,12 @@ void main() {
     expect(delivered.heatmap!.textArea, hasLength(4));
     expect(delivered.heatmap!.total, greaterThan(1));
     expect(turma.completedActivityCodes()[atividade.code], {ana.code});
+    // E com o erro medido na conferência da calibração (o olhar sintético
+    // vai exatamente aonde se pede: erro pequeno).
+    expect(delivered.validationErrorDegrees, isNotNull);
+    expect(delivered.validationErrorDegrees, lessThan(2.0));
+    expect(delivered.toJson()['validation_error_deg'],
+        delivered.validationErrorDegrees);
+    expect(delivered.toJson()['format_version'], 1);
   });
 }
