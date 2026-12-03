@@ -190,12 +190,19 @@ class VaultStudent {
   /// leva o hash inteiro.
   String? pinTag;
 
+  /// PIN em claro, para o professor ver no painel e imprimir nos cartões.
+  /// Fica só no cofre (cifrado com a senha dele): nunca vai no link nem na
+  /// sessão. Aluno de cofre antigo não tem: o painel só mostra o PIN dele
+  /// depois de "Sortear outro PIN" (ou no modo de teste, que é sempre 1234).
+  String? pin;
+
   VaultStudent({
     required this.code,
     required this.fullName,
     required this.pinHash,
     this.birthDate,
     this.pinTag,
+    this.pin,
   });
 
   factory VaultStudent.fromJson(Map<String, dynamic> json) => VaultStudent(
@@ -204,6 +211,7 @@ class VaultStudent {
         birthDate: json['birth_date'] as String?,
         pinHash: json['pin_hash'] as String,
         pinTag: json['pin_tag'] as String?,
+        pin: json['pin'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -212,6 +220,7 @@ class VaultStudent {
         if (birthDate != null) 'birth_date': birthDate,
         'pin_hash': pinHash,
         if (pinTag != null) 'pin_tag': pinTag,
+        if (pin != null) 'pin': pin,
       };
 }
 
@@ -263,6 +272,11 @@ class VaultClass {
   /// Código que as famílias digitam; criado na primeira vez que é pedido.
   String? accessCode;
 
+  /// Modo de teste: todos os alunos com o [debugStudentPin]. Desligado para
+  /// turma nova; cofre antigo, sem o campo, abre ligado (era assim que
+  /// funcionava, e o PIN de quem já usa não muda).
+  bool testMode;
+
   final List<VaultStudent> students;
   final List<VaultActivity> activities;
 
@@ -278,6 +292,7 @@ class VaultClass {
     this.school,
     this.grade,
     this.accessCode,
+    this.testMode = false,
     List<VaultStudent>? students,
     List<VaultActivity>? activities,
     List<Map<String, dynamic>>? sessionPayloads,
@@ -292,6 +307,7 @@ class VaultClass {
         school: json['school'] as String?,
         grade: json['grade'] as String?,
         accessCode: json['access_code'] as String?,
+        testMode: (json['test_mode'] as bool?) ?? true,
         students: [
           for (final s in json['students'] as List)
             VaultStudent.fromJson(s as Map<String, dynamic>),
@@ -312,6 +328,7 @@ class VaultClass {
         if (school != null) 'school': school,
         if (grade != null) 'grade': grade,
         if (accessCode != null) 'access_code': accessCode,
+        'test_mode': testMode,
         'students': [for (final s in students) s.toJson()],
         'activities': [for (final a in activities) a.toJson()],
         'sessions': sessionPayloads,
@@ -340,6 +357,12 @@ class VaultClass {
     ]..sort((a, b) => a.startedAt.compareTo(b.startedAt));
     return result;
   }
+
+  /// O PIN que o professor vê do aluno: o guardado; no modo de teste, o
+  /// [debugStudentPin], mesmo para aluno de cofre antigo (que não o guardava).
+  /// `null` quando não há como saber: use "Sortear outro PIN".
+  String? pinOf(VaultStudent student) =>
+      student.pin ?? (testMode ? debugStudentPin : null);
 
   VaultStudent? studentByCode(String code) {
     for (final student in students) {
@@ -497,8 +520,9 @@ class TeacherVault {
 
   // -- alunos ----------------------------------------------------------------
 
-  /// Cadastra o aluno. Sem [pin], sorteia um. Com [enforcePinRules] falso,
-  /// aceita qualquer PIN de quatro dígitos (o [debugStudentPin]).
+  /// Cadastra o aluno. Sem [pin], sorteia um -- ou, na turma em modo de
+  /// teste, usa o [debugStudentPin]. Com [enforcePinRules] falso, aceita
+  /// qualquer PIN de quatro dígitos (o [debugStudentPin]).
   NewStudent addStudent(
     VaultClass target,
     String fullName, {
@@ -512,8 +536,9 @@ class TeacherVault {
         .any((s) => s.fullName.toLowerCase() == name.toLowerCase())) {
       throw VaultError('já há "$name" nesta turma');
     }
-    final chosen = pin ?? generatePin();
-    _checkPin(chosen, enforcePinRules);
+    final testPin = pin == null && target.testMode;
+    final chosen = pin ?? (testPin ? debugStudentPin : generatePin());
+    _checkPin(chosen, enforcePinRules && !testPin);
     final taken = {
       for (final c in classes)
         for (final s in c.students) s.code,
@@ -528,6 +553,7 @@ class TeacherVault {
       birthDate: _blankToNull(birthDate),
       pinHash: hashPin(chosen),
       pinTag: compactPinTag(code, chosen),
+      pin: chosen,
     );
     target.students.add(student);
     return NewStudent(student, chosen);
@@ -543,7 +569,19 @@ class TeacherVault {
     _checkPin(chosen, enforcePinRules);
     student.pinHash = hashPin(chosen);
     student.pinTag = compactPinTag(student.code, chosen);
+    student.pin = chosen;
     return chosen;
+  }
+
+  /// Liga ou desliga o modo de teste da turma. Ligado, todos os alunos passam
+  /// a ter o [debugStudentPin]; desligado, cada um ganha um PIN sorteado. Em
+  /// qualquer caso o link da turma muda.
+  void setTestMode(VaultClass target, bool on) {
+    if (target.testMode == on) return;
+    target.testMode = on;
+    for (final student in target.students) {
+      resetPin(student, pin: on ? debugStudentPin : null, enforcePinRules: !on);
+    }
   }
 
   /// Apaga o aluno e todas as sessões dele (LGPD, art. 18, VI).

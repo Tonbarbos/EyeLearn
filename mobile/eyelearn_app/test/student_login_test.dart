@@ -140,4 +140,27 @@ void main() {
       }
     });
   });
+
+  group('PIN por aluno (fim do modo de teste)', () {
+    test('o PIN de uma criança não abre o nome da colega', () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A');
+      vault.addStudent(turma, 'Ana Souza', pin: '4829');
+      vault.addStudent(turma, 'Bruno Lima', pin: '7351');
+      final turmaAberta =
+          Roster.fromJsonString(Roster.compactOf(vault.compactLink(turma))!);
+      final ana =
+          turmaAberta.students.firstWhere((s) => s.displayName == 'Ana S.');
+      final bruno =
+          turmaAberta.students.firstWhere((s) => s.displayName == 'Bruno L.');
+
+      expect(ana.checkPin('4829'), isTrue);
+      expect(ana.checkPin('7351'), isFalse);
+      expect(bruno.checkPin('7351'), isTrue);
+      expect(bruno.checkPin('4829'), isFalse);
+      // O antigo PIN de teste não entra em turma de verdade.
+      expect(ana.checkPin('1234'), isFalse);
+      expect(bruno.checkPin('1234'), isFalse);
+    });
+  });
 }

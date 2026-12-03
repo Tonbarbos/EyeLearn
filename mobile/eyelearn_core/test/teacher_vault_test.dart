@@ -433,4 +433,105 @@ void main() {
       expect(() => VaultEnvelope.parse('não é json'), throwsFormatException);
     });
   });
+
+  group('modo de teste e PIN por aluno', () {
+    test('turma nova começa com o modo de teste desligado e sorteia o PIN', () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A');
+      expect(turma.testMode, isFalse);
+
+      final ana = vault.addStudent(turma, 'Ana');
+      // O sorteio passa nas regras, o que já tira o 1234 (é uma sequência).
+      expect(() => checkPin(ana.pin), returnsNormally);
+      expect(ana.pin, isNot(debugStudentPin));
+      expect(ana.student.pin, ana.pin);
+      expect(turma.pinOf(ana.student), ana.pin);
+      expect(verifyPin(ana.pin, ana.student.pinHash), isTrue);
+    });
+
+    test('com o modo de teste ligado, o aluno novo recebe o 1234', () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A')..testMode = true;
+      final ana = vault.addStudent(turma, 'Ana');
+      expect(ana.pin, debugStudentPin);
+      expect(verifyPin('1234', ana.student.pinHash), isTrue);
+    });
+
+    test('sortear outro PIN troca o PIN guardado, o hash e o link', () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A');
+      final ana = vault.addStudent(turma, 'Ana');
+      final antes = ana.student.pinHash;
+
+      final novo = vault.resetPin(ana.student);
+      expect(novo, isNot(debugStudentPin));
+      expect(ana.student.pin, novo);
+      expect(ana.student.pinHash, isNot(antes));
+      expect(verifyPin(novo, ana.student.pinHash), isTrue);
+
+      final roster =
+          Roster.fromJsonString(Roster.compactOf(vault.compactLink(turma))!);
+      expect(roster.students.single.checkPin(novo), isTrue);
+    });
+
+    test('ligar e desligar o modo de teste troca o PIN de todos', () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A');
+      vault.addStudent(turma, 'Ana');
+      vault.addStudent(turma, 'Bia');
+
+      vault.setTestMode(turma, true);
+      expect(turma.testMode, isTrue);
+      for (final s in turma.students) {
+        expect(s.pin, debugStudentPin);
+        expect(verifyPin('1234', s.pinHash), isTrue);
+      }
+
+      vault.setTestMode(turma, false);
+      expect(turma.testMode, isFalse);
+      for (final s in turma.students) {
+        expect(s.pin, isNot(debugStudentPin));
+        expect(verifyPin(s.pin!, s.pinHash), isTrue);
+        expect(verifyPin('1234', s.pinHash), isFalse);
+      }
+    });
+
+    test('cofre antigo, sem test_mode nem pin, abre com o modo de teste ligado',
+        () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A');
+      vault.addStudent(turma, 'Ana',
+          pin: debugStudentPin, enforcePinRules: false);
+
+      // Reproduz o JSON de antes destes campos.
+      final json =
+          jsonDecode(jsonEncode(vault.toJson())) as Map<String, dynamic>;
+      for (final c in json['classes'] as List) {
+        (c as Map<String, dynamic>).remove('test_mode');
+        for (final s in c['students'] as List) {
+          (s as Map<String, dynamic>).remove('pin');
+        }
+      }
+
+      final aberto = TeacherVault.fromJson(json).classes.single;
+      expect(aberto.testMode, isTrue);
+      expect(aberto.students.single.pin, isNull);
+      expect(aberto.pinOf(aberto.students.single), debugStudentPin);
+      // O PIN de quem já usa continua valendo.
+      expect(verifyPin('1234', aberto.students.single.pinHash), isTrue);
+    });
+
+    test('o PIN em claro fica no cofre cifrado e volta ao abrir', () {
+      final vault = TeacherVault.create('prof', 'Prof. Ana');
+      final turma = vault.createClass('5º A');
+      final ana = vault.addStudent(turma, 'Ana');
+
+      final key = deriveVaultKey('senha-boa-o-bastante', iterations: 1000);
+      final envelope = lockVault(vault, key, iterations: 1000);
+      expect(envelope.toJsonString(), isNot(contains(ana.pin)));
+      final aberto = unlockVault(envelope, key);
+      expect(aberto.classes.single.students.single.pin, ana.pin);
+      expect(aberto.classes.single.testMode, isFalse);
+    });
+  });
 }

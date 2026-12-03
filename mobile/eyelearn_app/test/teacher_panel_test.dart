@@ -74,6 +74,14 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   await _settle(tester);
 }
 
+/// O PIN que o painel mostra na linha do aluno.
+String _shownPin(WidgetTester tester, String studentName) {
+  final tile = find.ancestor(
+      of: find.text(studentName), matching: find.byType(ListTile));
+  final subtitle = tester.widget<ListTile>(tile).subtitle! as Text;
+  return RegExp(r'PIN (\d{4})').firstMatch(subtitle.data!)!.group(1)!;
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.tap(finder);
@@ -135,7 +143,7 @@ void main() {
     expect(find.textContaining('entregue por 0 de 0'), findsOneWidget);
     expect(find.textContaining('até 28/10'), findsOneWidget);
 
-    // 3. Alunos: nome e Enter, PIN 1234 para todos.
+    // 3. Alunos: nome e Enter; cada um recebe um PIN sorteado, visível.
     final name = find.widgetWithText(TextField, 'Nome do aluno');
     for (final student in ['Ana Luiza Souza', 'Bruno Lima']) {
       await tester.enterText(name, student);
@@ -144,8 +152,12 @@ void main() {
     }
     expect(find.text('Ana Luiza Souza'), findsOneWidget);
     expect(find.text('Bruno Lima'), findsOneWidget);
-    expect(
-        find.textContaining('PIN de todos os alunos é 1234'), findsOneWidget);
+    expect(find.text('Modo de teste (PIN 1234 para todos)'), findsOneWidget);
+    expect(find.byTooltip('Sortear outro PIN'), findsNWidgets(2));
+    final pinAna = _shownPin(tester, 'Ana Luiza Souza');
+    final pinBruno = _shownPin(tester, 'Bruno Lima');
+    expect(pinAna, isNot('1234'));
+    expect(pinBruno, isNot('1234'));
 
     // 4. Link: já pronto, sem botão de gerar; abre sem código.
     final clipboard = <String>[];
@@ -164,11 +176,13 @@ void main() {
     expect(url, startsWith('$defaultAppUrl#p='));
     expect(url.length, lessThan(300));
 
-    // O aplicativo do aluno abre o link sozinho, e o PIN 1234 entra.
+    // O aplicativo do aluno abre o link sozinho, e o PIN de cada um entra.
     final roster = Roster.fromJsonString(Roster.compactOf(url)!);
     expect(roster.className, '5º B');
     expect(roster.students.map((s) => s.displayName), ['Ana S.', 'Bruno L.']);
-    expect(roster.students.first.checkPin('1234'), isTrue);
+    expect(roster.students.first.checkPin(pinAna), isTrue);
+    expect(roster.students.first.checkPin('1234'), isFalse);
+    expect(roster.students.last.checkPin(pinBruno), isTrue);
     expect(roster.activities.single.task, 'text');
 
     // Mudou a turma depois de copiar: o painel avisa para copiar de novo.
@@ -618,5 +632,52 @@ void main() {
       expect(find.text('Nenhuma atividade criada ainda.'), findsOneWidget);
       expect(find.text('Nenhuma leitura recebida ainda.'), findsOneWidget);
     });
+  });
+
+  testWidgets('sortear outro PIN mostra o novo e avisa do link',
+      (tester) async {
+    final storage = await _storedVault();
+    await _pump(
+        tester, TeacherGate(environment: _teacher(_FakePlatform(), storage)));
+    await tester.enterText(find.byType(TextField), _password);
+    await _tap(tester, find.text('Entrar'));
+    await _tap(tester, find.text('5º A'));
+
+    // Cofre sem o PIN em claro: o painel não inventa, mostra um traço.
+    expect(find.byTooltip('Sortear outro PIN'), findsNWidgets(6));
+    expect(find.textContaining('PIN —'), findsNWidgets(6));
+
+    await _tap(tester, find.byTooltip('Sortear outro PIN').first);
+    expect(find.textContaining('copie o link de novo'), findsOneWidget);
+    expect(find.textContaining('PIN —'), findsNWidgets(5));
+    final novo = _shownPin(tester, 'Alice Prado');
+    expect(novo, isNot('1234'));
+    expect(
+        find.textContaining('Novo PIN de Alice Prado: $novo'), findsOneWidget);
+
+    // Sem atividade não há link, e os cartões avisam em vez de quebrar.
+    await _tap(tester, find.text('Cartões de PIN (PDF)'));
+    expect(find.textContaining('Crie a atividade antes'), findsOneWidget);
+  });
+
+  testWidgets('modo de teste: ligar dá 1234 a todos, desligar sorteia',
+      (tester) async {
+    final storage = await _storedVault();
+    await _pump(
+        tester, TeacherGate(environment: _teacher(_FakePlatform(), storage)));
+    await tester.enterText(find.byType(TextField), _password);
+    await _tap(tester, find.text('Entrar'));
+    await _tap(tester, find.text('5º A'));
+
+    await _tap(tester, find.byType(SwitchListTile));
+    expect(find.text('Ligar o modo de teste?'), findsOneWidget);
+    await _tap(tester, find.text('Ligar'));
+    expect(find.textContaining('\nPIN 1234'), findsNWidgets(6));
+    expect(find.byTooltip('Sortear outro PIN'), findsNothing);
+
+    await _tap(tester, find.byType(SwitchListTile));
+    await _tap(tester, find.text('Desligar'));
+    expect(find.textContaining('\nPIN 1234'), findsNothing);
+    expect(find.byTooltip('Sortear outro PIN'), findsNWidgets(6));
   });
 }

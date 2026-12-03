@@ -196,8 +196,13 @@ primeira vez, o painel pede seu nome e uma senha. Depois, numa tela só:
 1. **Nova turma**: só o nome.
 2. **Atividade**: um toque na leitura (sílabas, texto ou palavras
    inventadas). Abre hoje; o prazo é de 3, 7 ou 14 dias.
-3. **Alunos**: digite o nome e Enter. Por enquanto, em **modo de teste**,
-   todos os alunos têm o PIN **1234**.
+3. **Alunos**: digite o nome e Enter. Cada aluno recebe um **PIN sorteado**,
+   que aparece na lista; "Sortear outro PIN" troca o de um aluno, e
+   "Cartões de PIN (PDF)" gera um cartão recortável por aluno (nome, PIN e
+   link da turma) para entregar às famílias. Mudar o PIN muda o link da
+   turma: copie o link de novo. Para testar sem anotar PINs, ligue o **Modo de
+   teste** da turma (PIN **1234** para todos); ele vem desligado em turma
+   nova.
 4. **Link**: já aparece pronto; "Copiar o link" e mandar no grupo das
    famílias. Quem abre o link entra direto na turma; a criança escolhe o nome
    e digita o PIN. Se a turma mudar depois de copiado (aluno ou atividade
@@ -243,10 +248,14 @@ desativado**: ele leva a turma inteira e não consulta servidor nenhum. Nome
 completo, data de nascimento e sessões nunca vão no link. Links antigos,
 cifrados (`#t=`), continuam abrindo com o código.
 
-**Antes de usar com alunos de verdade**, o PIN fixo 1234 precisa voltar a ser
-sorteado: com todos iguais, uma criança entra no nome da colega
-(`debugStudentPin` em `teacher_vault.dart` e o passo "Alunos" em
-`lib/src/teacher/class_screen.dart`).
+**Antes de usar com alunos de verdade**, deixe o **Modo de teste** da turma
+desligado (é o padrão de turma nova): com todos os PINs iguais a 1234
+(`debugStudentPin` em `teacher_vault.dart`), uma criança entra no nome da
+colega. Cofres criados antes dessa opção abrem com o modo de teste **ligado**,
+para o PIN de quem já usa não mudar; desligue o modo na turma para sortear os
+PINs. O PIN fica em claro só dentro do cofre cifrado do professor (e na cópia
+de segurança), para o painel mostrá-lo e imprimir os cartões; no link vai
+apenas a etiqueta do PIN, nunca o PIN.
 
 O painel é a porta em Dart do painel Python. Os testes conferem os dois lados
 contra os mesmos arquivos: o link gerado no navegador sai igual, byte a byte,
