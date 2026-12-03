@@ -14,6 +14,7 @@ import 'etdd70_comparison.dart';
 import 'heatmap_view.dart';
 import 'indicators_view.dart';
 import 'panel_widgets.dart';
+import 'pin_cards.dart';
 import 'replay_gif.dart';
 import 'session_report.dart';
 import 'teacher_platform.dart';
@@ -572,8 +573,57 @@ class _SetupTabState extends State<SetupTab> {
     _studentName.clear();
     _studentFocus.requestFocus();
     await guard(context, () async {
-      await controller.change((v) => v.addStudent(target, name,
-          pin: debugStudentPin, enforcePinRules: false));
+      // Sem PIN: o cofre sorteia um, ou usa o 1234 se a turma está em modo
+      // de teste.
+      await controller.change((v) => v.addStudent(target, name));
+    });
+  }
+
+  Future<void> _resetPin(VaultStudent student) async {
+    await guard(context, () async {
+      final pin = await controller.change((v) => v.resetPin(student));
+      if (!mounted) return;
+      showMessage(
+          context,
+          'Novo PIN de ${student.fullName}: $pin. O link da turma mudou: '
+          'copie o link de novo e mande às famílias.');
+    });
+  }
+
+  Future<void> _setTestMode(bool on) async {
+    final ok = await confirmAction(
+      context,
+      title: on ? 'Ligar o modo de teste?' : 'Desligar o modo de teste?',
+      body: on
+          ? 'Todos os alunos passam a ter o PIN $debugStudentPin. Use só para '
+              'testar, nunca com crianças de verdade. O link da turma muda: '
+              'copie o link de novo.'
+          : 'Cada aluno ganha um PIN sorteado, que aparece na lista. O link '
+              'da turma muda: copie o link de novo e mande às famílias.',
+      action: on ? 'Ligar' : 'Desligar',
+    );
+    if (!ok || !mounted) return;
+    await controller.change((v) => v.setTestMode(target, on));
+  }
+
+  Future<void> _savePinCards(String link) async {
+    final students = target.sortedStudents;
+    final names = displayNames([for (final s in students) s.fullName]);
+    await guard(context, () async {
+      final pdf = await buildPinCards(
+        className: target.name,
+        students: [
+          for (var i = 0; i < students.length; i++)
+            (name: names[i], pin: target.pinOf(students[i]) ?? '----'),
+        ],
+        link: link,
+        now: controller.now,
+      );
+      await controller.environment.platform.saveBytes(
+          'eyelearn-cartoes-de-pin-'
+              '${controller.now.toIso8601String().substring(0, 10)}.pdf',
+          pdf,
+          'application/pdf');
     });
   }
 
@@ -704,25 +754,66 @@ class _SetupTabState extends State<SetupTab> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              'Modo de teste: o PIN de todos os alunos é $debugStudentPin.',
-              style: AppType.body
-                  .copyWith(fontSize: 14, color: const Color(0xFF8A5300)),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Modo de teste (PIN $debugStudentPin para todos)'),
+              subtitle: Text(
+                target.testMode
+                    ? 'Ligado: todos os alunos têm o mesmo PIN. Não use com '
+                        'crianças de verdade.'
+                    : 'Desligado: cada aluno tem um PIN sorteado.',
+                style: AppType.body.copyWith(
+                    fontSize: 14,
+                    color: target.testMode
+                        ? const Color(0xFF8A5300)
+                        : Palette.inkMuted),
+              ),
+              value: target.testMode,
+              onChanged: _setTestMode,
             ),
             for (final s in students)
               ListTile(
                 contentPadding: EdgeInsets.zero,
+                isThreeLine: true,
                 title: Text(s.fullName),
                 subtitle: Text('aparece como '
                     '"${displayNames([
                       s.fullName
-                    ]).single}" · código ${s.code}'),
-                trailing: IconButton(
-                  tooltip: 'Apagar o aluno',
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: () => _deleteStudent(s),
+                    ]).single}" · código ${s.code}\n'
+                    'PIN ${target.pinOf(s) ?? '—'}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!target.testMode)
+                      IconButton(
+                        tooltip: 'Sortear outro PIN',
+                        icon: const Icon(Icons.casino_outlined),
+                        onPressed: () => _resetPin(s),
+                      ),
+                    IconButton(
+                      tooltip: 'Apagar o aluno',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () => _deleteStudent(s),
+                    ),
+                  ],
                 ),
               ),
+            if (students.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => link == null
+                      ? showMessage(
+                          context,
+                          'Crie a atividade antes: o link da turma leva as '
+                          'atividades.')
+                      : _savePinCards(link),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Cartões de PIN (PDF)'),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 16),
